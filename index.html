@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>TP4 - Graficos de control</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 20px;
+      text-align: center;
+    }
+    #grafico {
+      width: 800px;
+      margin: 20px auto;
+    }
+    select, button {
+      padding: 5px;
+      margin: 10px;
+    }
+    #mensaje {
+      margin-top: 10px;
+      font-weight: bold;
+      color: red;
+    }
+    #analisis {
+      max-width: 900px;
+      margin: 15px auto;
+      text-align: left;
+      border: 1px solid #ddd;
+      padding: 12px;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <h1>Graficos de control</h1>
+
+  <label for="caso">Elegir caso:</label>
+  <select id="caso">
+    <option value="1">1 - Fuera de control</option>
+    <option value="2">2 - Normal</option>
+    <option value="3">3 - Tendencia 2 de 3</option>
+    <option value="4">4 - Tendencia 4 de 5</option>
+    <option value="5">5 - Tendencia 8 puntos</option>
+  </select>
+  <button onclick="cargar()">Mostrar grafico</button>
+
+  <div id="grafico">
+    <canvas id="miGrafico"></canvas>
+  </div>
+
+  <div id="mensaje"></div>
+  <div id="analisis"></div>
+
+  <script>
+    let chart;
+
+    // textos de analisis para cada caso
+    const analisisPorCaso = {
+      "1":
+        "Analisis caso 1 - Fuera de control:\n" +
+        "- Al menos un punto queda fuera de los limites de control (mas alla de 3 sigma).\n" +
+        "- Esto indica causa asignable y el proceso no es estable.\n" +
+        "- Accion sugerida: investigar la causa y corregir antes de continuar.",
+      "2":
+        "Analisis caso 2 - Normal:\n" +
+        "- Todos los puntos estan dentro de los limites y alrededor de la media de forma aleatoria.\n" +
+        "- Solo hay variacion comun del proceso.\n" +
+        "- Accion sugerida: mantener el control actual.",
+      "3":
+        "Analisis caso 3 - Tendencia 2 de 3 fuera de 2 sigma:\n" +
+        "- En 3 mediciones seguidas, al menos 2 quedan mas alla de 2 sigma.\n" +
+        "- Es una alerta temprana de desvio, aunque no se pase de 3 sigma.\n" +
+        "- Accion sugerida: revisar ajustes y causas que empujan el proceso.",
+      "4":
+        "Analisis caso 4 - Tendencia 4 de 5 fuera de 1 sigma:\n" +
+        "- En 5 mediciones seguidas, al menos 4 quedan mas alla de 1 sigma del mismo lado de la media.\n" +
+        "- Muestra sesgo y falta de aleatoriedad, el proceso esta en riesgo.\n" +
+        "- Accion sugerida: investigar el sesgo y recentrar el proceso.",
+      "5":
+        "Analisis caso 5 - Tendencia 8 puntos del mismo lado:\n" +
+        "- Ocho puntos seguidos por arriba o por abajo de la media.\n" +
+        "- Indica sesgo claro aun sin salir de los limites de control.\n" +
+        "- Accion sugerida: analizar cambio de centro o causa sistematica."
+    };
+
+    async function cargar() {
+      const caso = document.getElementById("caso").value;
+      const url = "https://apidemo.geoeducacion.com.ar/api/testing/control/" + caso;
+
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error("error http " + resp.status);
+        const datos = await resp.json();
+
+        const info = datos.data[0];
+        const valoresX = info.valores.map(p => p.x);
+        const valoresY = info.valores.map(p => p.y);
+
+        if (chart) chart.destroy();
+
+        const ctx = document.getElementById("miGrafico").getContext("2d");
+        chart = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels: valoresX,
+            datasets: [
+              {
+                label: "Valores",
+                data: valoresY,
+                borderColor: "blue",
+                borderWidth: 2,
+                fill: false
+              },
+              {
+                label: "Media",
+                data: valoresX.map(() => info.media),
+                borderColor: "green",
+                borderDash: [4,4],
+                borderWidth: 1,
+                fill: false
+              },
+              {
+                label: "LSC",
+                data: valoresX.map(() => info.lsc),
+                borderColor: "red",
+                borderDash: [4,4],
+                borderWidth: 1,
+                fill: false
+              },
+              {
+                label: "LIC",
+                data: valoresX.map(() => info.lic),
+                borderColor: "red",
+                borderDash: [4,4],
+                borderWidth: 1,
+                fill: false
+              }
+            ]
+          },
+          options: {
+            animation: false, // sin animaciones
+            plugins: { legend: { display: true } },
+            scales: { x: { beginAtZero: false }, y: { beginAtZero: false } }
+          }
+        });
+
+        // titulo simple por caso
+        let mensaje = "";
+        if (caso == 1) mensaje = "Caso fuera de control";
+        if (caso == 2) mensaje = "Caso normal";
+        if (caso == 3) mensaje = "Tendencia 2 de 3 fuera";
+        if (caso == 4) mensaje = "Tendencia 4 de 5 fuera";
+        if (caso == 5) mensaje = "Tendencia 8 puntos mismo lado";
+        document.getElementById("mensaje").textContent = mensaje;
+
+        // analisis detallado
+        document.getElementById("analisis").textContent = analisisPorCaso[caso] || "";
+
+      } catch (e) {
+        if (chart) { chart.destroy(); chart = null; }
+        document.getElementById("mensaje").textContent = "No se pudo cargar la api";
+        document.getElementById("analisis").textContent = "Reintente mas tarde.";
+      }
+    }
+  </script>
+</body>
+</html>
